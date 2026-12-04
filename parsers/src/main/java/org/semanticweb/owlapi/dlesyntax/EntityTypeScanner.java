@@ -453,10 +453,64 @@ class EntityTypeScanner extends DLESyntaxBaseVisitor<Void> {
 
     @Override
     public Void visitObjectAssertionAxiom(DLESyntaxParser.ObjectAssertionAxiomContext ctx) {
+        if (classifyTriple(ctx.name(2), ctx.name(0), ctx.name(1), ctx.start.getLine())) {
+            return null;
+        }
         String property = ctx.name(2).getText();
         classifyUnknownRole(property);
         recordKindEvidence(property, false, ctx.start.getLine());
         return null;
+    }
+
+    /**
+     * Classifies the names in a triple whose predicate OWL or RDFS already defines.
+     *
+     * <p>Returns false for an ordinary predicate, which stays a property assertion. For a
+     * recognised one the predicate is <em>not</em> a property of this document — reading
+     * {@code rdfs:domain} as one is what declared RDFS vocabulary as user vocabulary — and
+     * each end says what its position says.
+     *
+     * <p>Evidence rather than decoration: {@code (p, C) : rdfs:domain} is how pass 2 comes
+     * to know that {@code p} is a property at all, and whether it is a data one is left to
+     * the rest of the document exactly as the {@code ∃p.⊤ ⊑ C} idiom leaves it.
+     */
+    private boolean classifyTriple(DLESyntaxParser.NameContext predicateCtx,
+                                   DLESyntaxParser.NameContext subjectCtx,
+                                   DLESyntaxParser.NameContext objectCtx,
+                                   int line) {
+        TriplePredicate predicate = TriplePredicate.forIri(resolve(predicateCtx.getText()));
+        if (predicate == null) return false;
+        classifyTriplePosition(subjectCtx.getText(), predicate.subjectPosition(), line);
+        classifyTriplePosition(objectCtx.getText(), predicate.objectPosition(), line);
+        if (predicate.tiesBothEnds()) {
+            sameKindGroups.add(new KindGroup("triple",
+                java.util.Arrays.asList(subjectCtx.getText(), objectCtx.getText())));
+        }
+        return true;
+    }
+
+    private void classifyTriplePosition(String name, TriplePredicate.Position position,
+                                        int line) {
+        switch (position) {
+            case CLASS:
+                markClass(name, Findings.Certainty.POSITIONAL, line);
+                break;
+            case PROPERTY:
+                // Which kind is left open, so that data evidence anywhere still settles it.
+                if (!dataPropertyNames.contains(name) && !annotationPropertyNames.contains(name)) {
+                    objectPropertyNames.add(name);
+                    findings.record(name, Findings.Kind.OBJECT_PROPERTY,
+                        Findings.Certainty.DEFAULTED, line);
+                }
+                break;
+            case OBJECT_PROPERTY:
+                objectPropertyNames.add(name);
+                recordKindEvidence(name, false, line);
+                break;
+            case INDIVIDUAL:
+            case OPEN:
+                break;
+        }
     }
 
     @Override
@@ -538,6 +592,9 @@ class EntityTypeScanner extends DLESyntaxBaseVisitor<Void> {
     @Override
     public Void visitBinaryPredicateAssertion(
             DLESyntaxParser.BinaryPredicateAssertionContext ctx) {
+        if (classifyTriple(ctx.name(0), ctx.name(1), ctx.name(2), ctx.start.getLine())) {
+            return visitChildren(ctx);
+        }
         String property = ctx.name(0).getText();
         classifyUnknownRole(property);
         recordKindEvidence(property, false, ctx.start.getLine());
@@ -1628,8 +1685,8 @@ class EntityTypeScanner extends DLESyntaxBaseVisitor<Void> {
 
     /** The XSD namespace, whose members are datatypes however their names are spelled. */
     private static final String XSD_NS = "http://www.w3.org/2001/XMLSchema#";
-    private static final String RDF_NS = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
-    private static final String RDFS_NS = "http://www.w3.org/2000/01/rdf-schema#";
+    static final String RDF_NS = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+    static final String RDFS_NS = "http://www.w3.org/2000/01/rdf-schema#";
 
 
     /**

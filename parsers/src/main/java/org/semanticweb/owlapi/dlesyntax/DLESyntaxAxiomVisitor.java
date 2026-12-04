@@ -6,6 +6,7 @@ import org.antlr.v4.runtime.tree.TerminalNode;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Collections;
+import org.semanticweb.owlapi.model.EntityType;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -2134,6 +2135,7 @@ class DLESyntaxAxiomVisitor extends DLESyntaxBaseVisitor<OWLObject> {
     @Override
     public OWLObject visitBinaryPredicateAssertion(
             DLESyntaxParser.BinaryPredicateAssertionContext ctx) {
+        if (promoteTriple(ctx.name(0), ctx.name(1), ctx.name(2))) return null;
         axioms.add(df.getOWLObjectPropertyAssertionAxiom(
             df.getOWLObjectProperty(expandName(ctx.name(0))),
             individual(ctx.name(1)),
@@ -2221,10 +2223,129 @@ class DLESyntaxAxiomVisitor extends DLESyntaxBaseVisitor<OWLObject> {
         return n;
     }
 
+    /** The OWL metaclasses, where {@code rdf:type} declares rather than asserts. */
+    private static final Map<String, EntityType<?>> METACLASSES = new LinkedHashMap<>();
+    static {
+        METACLASSES.put(EntityTypeScanner.OWL_NS + "Class", EntityType.CLASS);
+        METACLASSES.put(EntityTypeScanner.OWL_NS + "ObjectProperty", EntityType.OBJECT_PROPERTY);
+        METACLASSES.put(EntityTypeScanner.OWL_NS + "DatatypeProperty", EntityType.DATA_PROPERTY);
+        METACLASSES.put(EntityTypeScanner.OWL_NS + "AnnotationProperty",
+            EntityType.ANNOTATION_PROPERTY);
+        METACLASSES.put(EntityTypeScanner.OWL_NS + "NamedIndividual", EntityType.NAMED_INDIVIDUAL);
+        METACLASSES.put(EntityTypeScanner.RDFS_NS + "Datatype", EntityType.DATATYPE);
+    }
+
+    /**
+     * Builds the axiom a recognised predicate names, or returns false to leave an assertion.
+     *
+     * <p>Shared by the two spellings of a triple, {@code (a, b) : p} and {@code p(a, b)},
+     * which mean the same thing and must not come apart.
+     */
+    private boolean promoteTriple(DLESyntaxParser.NameContext predicateCtx,
+                                  DLESyntaxParser.NameContext subjectCtx,
+                                  DLESyntaxParser.NameContext objectCtx) {
+        IRI predicateIri = expandName(predicateCtx);
+        TriplePredicate predicate =
+            TriplePredicate.forIri(predicateIri == null ? null : predicateIri.toString());
+        if (predicate == null) return false;
+
+        String subjectName = subjectCtx.getText();
+        IRI subject = expandName(subjectCtx);
+        IRI object = expandName(objectCtx);
+        if (subject == null || object == null) return false;
+
+        switch (predicate) {
+            case SUB_CLASS_OF:
+                axioms.add(df.getOWLSubClassOfAxiom(df.getOWLClass(subject), df.getOWLClass(object)));
+                return true;
+            case EQUIVALENT_CLASS:
+                axioms.add(df.getOWLEquivalentClassesAxiom(
+                    df.getOWLClass(subject), df.getOWLClass(object)));
+                return true;
+            case DISJOINT_WITH:
+                axioms.add(df.getOWLDisjointClassesAxiom(
+                    df.getOWLClass(subject), df.getOWLClass(object)));
+                return true;
+            case SAME_AS:
+                axioms.add(df.getOWLSameIndividualAxiom(
+                    df.getOWLNamedIndividual(subject), df.getOWLNamedIndividual(object)));
+                return true;
+            case DIFFERENT_FROM:
+                axioms.add(df.getOWLDifferentIndividualsAxiom(
+                    df.getOWLNamedIndividual(subject), df.getOWLNamedIndividual(object)));
+                return true;
+            case INVERSE_OF:
+                axioms.add(df.getOWLInverseObjectPropertiesAxiom(
+                    df.getOWLObjectProperty(subject), df.getOWLObjectProperty(object)));
+                return true;
+            case TYPE:
+                EntityType<?> metaclass = METACLASSES.get(object.toString());
+                if (metaclass != null) {
+                    // `(X, owl:Class) : rdf:type` says what X is, not that it belongs to
+                    // something. A class assertion here would make owl:Class a class and X
+                    // one of its members, which is a different claim.
+                    axioms.add(df.getOWLDeclarationAxiom(df.getOWLEntity(metaclass, subject)));
+                } else {
+                    axioms.add(df.getOWLClassAssertionAxiom(
+                        df.getOWLClass(object), df.getOWLNamedIndividual(subject)));
+                }
+                return true;
+            case SUB_PROPERTY_OF:
+                if (annotationPropertyNames.contains(subjectName)) {
+                    axioms.add(df.getOWLSubAnnotationPropertyOfAxiom(
+                        df.getOWLAnnotationProperty(subject),
+                        df.getOWLAnnotationProperty(object)));
+                } else if (dataPropertyNames.contains(subjectName)) {
+                    axioms.add(df.getOWLSubDataPropertyOfAxiom(
+                        df.getOWLDataProperty(subject), df.getOWLDataProperty(object)));
+                } else {
+                    axioms.add(df.getOWLSubObjectPropertyOfAxiom(
+                        df.getOWLObjectProperty(subject), df.getOWLObjectProperty(object)));
+                }
+                return true;
+            case EQUIVALENT_PROPERTY:
+                if (dataPropertyNames.contains(subjectName)) {
+                    axioms.add(df.getOWLEquivalentDataPropertiesAxiom(
+                        df.getOWLDataProperty(subject), df.getOWLDataProperty(object)));
+                } else {
+                    axioms.add(df.getOWLEquivalentObjectPropertiesAxiom(
+                        df.getOWLObjectProperty(subject), df.getOWLObjectProperty(object)));
+                }
+                return true;
+            case DOMAIN:
+                if (annotationPropertyNames.contains(subjectName)) {
+                    axioms.add(df.getOWLAnnotationPropertyDomainAxiom(
+                        df.getOWLAnnotationProperty(subject), object));
+                } else if (dataPropertyNames.contains(subjectName)) {
+                    axioms.add(df.getOWLDataPropertyDomainAxiom(
+                        df.getOWLDataProperty(subject), df.getOWLClass(object)));
+                } else {
+                    axioms.add(df.getOWLObjectPropertyDomainAxiom(
+                        df.getOWLObjectProperty(subject), df.getOWLClass(object)));
+                }
+                return true;
+            case RANGE:
+                if (annotationPropertyNames.contains(subjectName)) {
+                    axioms.add(df.getOWLAnnotationPropertyRangeAxiom(
+                        df.getOWLAnnotationProperty(subject), object));
+                } else if (dataPropertyNames.contains(subjectName)) {
+                    axioms.add(df.getOWLDataPropertyRangeAxiom(
+                        df.getOWLDataProperty(subject), df.getOWLDatatype(object)));
+                } else {
+                    axioms.add(df.getOWLObjectPropertyRangeAxiom(
+                        df.getOWLObjectProperty(subject), df.getOWLClass(object)));
+                }
+                return true;
+            default:
+                return false;
+        }
+    }
+
     @Override
     public OWLObject visitObjectAssertionAxiom(
             DLESyntaxParser.ObjectAssertionAxiomContext ctx) {
         requireBareSeparator(ctx.PNAME_NS(), ctx);
+        if (promoteTriple(ctx.name(2), ctx.name(0), ctx.name(1))) return null;
         axioms.add(df.getOWLObjectPropertyAssertionAxiom(
             df.getOWLObjectProperty(expandName(ctx.name(2))),
             individual(ctx.name(0)),
