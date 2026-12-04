@@ -125,6 +125,21 @@ class EntityTypeScanner extends DLESyntaxBaseVisitor<Void> {
     // nothing in the document implies. Paired with `X ⊑ ⊤` — which lands in mustBeClass
     // like any other class use — it marks a pun.
     private final Set<String> explicitRole  = new HashSet<>();
+    /**
+     * The {@code sub ⊑ᵣ super} pairs, by name, as {@code sub + '\u0000' + super}.
+     *
+     * <p>Read in pass 2. A document that states the role inclusion has disambiguated
+     * itself, so a plain {@code sub ⊑ super} beside it is the other reading — the class
+     * one. Collected here rather than as pass 2 goes along, because the two lines may be
+     * written in either order and the answer must not depend on which came first.
+     */
+    private final Set<String> roleInclusionPairs = new HashSet<>();
+
+    /** {@code ⊑ᵣ} positions, classified after the whole document has been seen. */
+    private final List<DLESyntaxParser.PropertyExprContext> roleInclusionPositions =
+        new ArrayList<>();
+
+
 
     /**
      * Names the document uses as annotation properties.
@@ -238,6 +253,7 @@ class EntityTypeScanner extends DLESyntaxBaseVisitor<Void> {
     Set<String> getPredicateNames()      { return predicateNames; }
     /** Names the document states are roles, via {@code X ⊑ owl:topObjectProperty}. */
     Set<String> getExplicitRoleNames()   { return explicitRole; }
+    Set<String> getRoleInclusionPairs()  { return roleInclusionPairs; }
     Set<String> getAnnotationPropertyNames() { return annotationPropertyNames; }
     Set<String> getDatatypeNames()       { return datatypeNames; }
 
@@ -760,6 +776,57 @@ class EntityTypeScanner extends DLESyntaxBaseVisitor<Void> {
         }
     }
 
+    /**
+     * {@code p ⊑ᵣ q} — a role inclusion, said rather than inferred.
+     *
+     * <p>Both sides are roles by position, which is the whole point of the operator: it is
+     * written where {@code ⊑} would be read as a subsumption between classes, because the
+     * super-property is punned as one.
+     *
+     * <p>Which kind of role is deliberately left open. {@code pinsKind} is false, exactly as
+     * for the domain idiom {@code ∃p.⊤ ⊑ C}: the operator says "a role", not which, and
+     * recording object evidence here would stop a data property beneath a data property
+     * from being recognised as one. The group below is what carries the answer across —
+     * OWL has no axiom that mixes the two hierarchies, so evidence on either end settles
+     * both ends.
+     */
+    @Override
+    public Void visitSubRoleAxiom(DLESyntaxParser.SubRoleAxiomContext ctx) {
+        // Held over rather than classified here. An annotation property is a property too,
+        // and OWL has SubAnnotationPropertyOf, but the `range` or `@ann` that says a name
+        // is one may appear below this line — classifying on sight made `ap ⊑ᵣ bp` report
+        // ap as both an annotation property and an object property, for a document that
+        // says nothing of the kind.
+        roleInclusionPositions.addAll(ctx.propertyExpr());
+        List<String> names = new ArrayList<>();
+        for (DLESyntaxParser.PropertyExprContext propCtx : ctx.propertyExpr()) {
+            String name = PropertyExprs.coreNameText(propCtx);
+            if (name != null) names.add(name);
+        }
+        if (names.size() > 1) {
+            sameKindGroups.add(new KindGroup("role inclusion", names));
+            roleInclusionPairs.add(names.get(0) + '\u0000' + names.get(1));
+        }
+        return visitChildren(ctx);
+    }
+
+    /**
+     * Records the {@code ⊑ᵣ} positions as roles, now that the document has been read.
+     *
+     * <p>A name already known to be an annotation property is left alone: that is a role
+     * too, with its own OWL axiom, and forcing the object reading on it would manufacture
+     * a kind clash out of a document that never had one. Everything else is a role whose
+     * kind is still open — {@code pinsKind} is false, exactly as for the domain idiom
+     * {@code ∃p.⊤ ⊑ C}, so that data evidence anywhere can still settle it.
+     */
+    private void classifyRoleInclusionPositions() {
+        for (DLESyntaxParser.PropertyExprContext propCtx : roleInclusionPositions) {
+            String name = PropertyExprs.coreNameText(propCtx);
+            if (name != null && annotationPropertyNames.contains(name)) continue;
+            classifyProp(propCtx, false, false);
+        }
+    }
+
     // ── Property chain axioms ────────────────────────────────────────────────
 
     @Override
@@ -1258,6 +1325,7 @@ class EntityTypeScanner extends DLESyntaxBaseVisitor<Void> {
     }
 
     void propagatePropertyTypes() {
+        classifyRoleInclusionPositions();
         seedReservedPropertyKinds();
         // Before the conflict reports: a guess the document contradicted is not one of the
         // two sides of a contradiction, and leaving it in makes the report name it.

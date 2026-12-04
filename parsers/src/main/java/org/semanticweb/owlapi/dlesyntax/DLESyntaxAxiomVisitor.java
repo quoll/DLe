@@ -93,6 +93,14 @@ class DLESyntaxAxiomVisitor extends DLESyntaxBaseVisitor<OWLObject> {
      * matter, and pushing the pun down to the name's children is exactly what the statements
      * exist to prevent.
      */
+    /** {@code sub ⊑ᵣ super} pairs from pass 1; see {@link #visitSubClassAxiom}. */
+    private Set<String> roleInclusionPairs = java.util.Collections.emptySet();
+
+    /** Tells pass 2 which role inclusions the document stated outright. */
+    void useRoleInclusionPairs(Set<String> pairs) {
+        roleInclusionPairs = pairs;
+    }
+
     private final Set<IRI> statedKindIRIs = new HashSet<>();
     /** Token stream used to retrieve hidden comment tokens; null means comments are not captured. */
     private final CommonTokenStream tokenStream;
@@ -690,6 +698,23 @@ class DLESyntaxAxiomVisitor extends DLESyntaxBaseVisitor<OWLObject> {
         // axiom OWL has; that stays a mixed-hierarchy error, reported below.
         String lhsName = loneName(ctx.classExpr(0));
         String rhsName = loneName(ctx.classExpr(1));
+
+        // `sub ⊑ super` beside `sub ⊑ᵣ super` is the class reading. The document has
+        // disambiguated itself: it spelled the role inclusion out, so the plain operator
+        // is left saying the only other thing it can say. Without this an ontology holding
+        // both axioms was written as two lines and read back as one, which is the whole
+        // defect the operator exists to close.
+        if (lhsName != null && rhsName != null
+                && roleInclusionPairs.contains(lhsName + '\u0000' + rhsName)) {
+            IRI subIRI = expandNameText(lhsName);
+            IRI supIRI = expandNameText(rhsName);
+            if (subIRI != null && supIRI != null) {
+                axioms.add(df.getOWLSubClassOfAxiom(
+                    df.getOWLClass(subIRI), df.getOWLClass(supIRI)));
+                return null;
+            }
+        }
+
         if (lhsName != null && rhsName != null
                 && annotationPropertyNames.contains(lhsName)
                 && annotationPropertyNames.contains(rhsName)) {
@@ -1179,6 +1204,71 @@ class DLESyntaxAxiomVisitor extends DLESyntaxBaseVisitor<OWLObject> {
 
     private OWLObjectProperty objectProp(DLESyntaxParser.NameContext ctx) {
         return df.getOWLObjectProperty(expandName(ctx));
+    }
+
+    /**
+     * {@code p ⊑ᵣ q} — the role inclusion, stated.
+     *
+     * <p>Same axiom {@code p ⊑ q} builds when nothing else claims the names; the operator
+     * exists for when something does. A super-property that is also a class makes the
+     * symbolic form two-valued, and the document had no way to ask for this reading.
+     *
+     * <p>Which of the three sub-property axioms is decided the way it is for {@code ⊑}:
+     * by what the scan concluded about the names. The operator fixes that they are roles,
+     * not which kind of role.
+     */
+    @Override
+    public OWLObject visitSubRoleAxiom(DLESyntaxParser.SubRoleAxiomContext ctx) {
+        DLESyntaxParser.PropertyExprContext subCtx = ctx.propertyExpr(0);
+        DLESyntaxParser.PropertyExprContext supCtx = ctx.propertyExpr(1);
+        String subName = PropertyExprs.coreNameText(subCtx);
+        String supName = PropertyExprs.coreNameText(supCtx);
+
+        // Both ends are stated kinds. DualDeclarationResolver pushes a pun down from a
+        // super-property to its unannotated children, rewriting SubObjectPropertyOf into
+        // SubClassOf — which is the whole of what this operator is written to prevent, and
+        // which undid it silently until the exemption reached here. The resolver already
+        // exempts what `⊑ owl:topObjectProperty` states; this says the same thing about a
+        // pair rather than about one name.
+        for (String name : new String[] {subName, supName}) {
+            if (name == null) continue;
+            IRI iri = expandNameText(name);
+            if (iri != null) statedKindIRIs.add(iri);
+        }
+
+        // Bare names only, as the `⊑` path requires: an annotation property has no
+        // inverse in OWL, so `ap⁻` is not one of these and must not be read as one.
+        if (subName != null && supName != null
+                && !PropertyExprs.isInverse(subCtx) && !PropertyExprs.isInverse(supCtx)
+                && annotationPropertyNames.contains(subName)
+                && annotationPropertyNames.contains(supName)) {
+            axioms.add(df.getOWLSubAnnotationPropertyOfAxiom(
+                df.getOWLAnnotationProperty(expandNameText(subName)),
+                df.getOWLAnnotationProperty(expandNameText(supName))));
+            return null;
+        }
+
+        boolean subIsData = subName != null && dataPropertyNames.contains(subName);
+        boolean supIsData = supName != null && dataPropertyNames.contains(supName);
+        if (subIsData) {
+            refuseInverseOnDataProperty("\u2291\u1D63", subCtx);
+            refuseInverseOnDataProperty("\u2291\u1D63", supCtx);
+            axioms.add(df.getOWLSubDataPropertyOfAxiom(
+                df.getOWLDataProperty(expandName(PropertyExprs.coreName(subCtx))),
+                df.getOWLDataProperty(expandName(PropertyExprs.coreName(supCtx)))));
+            return null;
+        }
+
+        OWLObjectPropertyExpression sub = buildObjectProp(subCtx);
+        OWLObjectPropertyExpression sup = buildObjectProp(supCtx);
+        // `r ⊑ᵣ r⁻` is symmetry, as it is for `⊑`. Spelling the operator differently does
+        // not change which axiom OWL has for a property below its own inverse.
+        if (isOwnInverse(sub, sup)) {
+            axioms.add(df.getOWLSymmetricObjectPropertyAxiom(namedHalf(sub)));
+        } else {
+            axioms.add(df.getOWLSubObjectPropertyOfAxiom(sub, sup));
+        }
+        return null;
     }
 
     @Override

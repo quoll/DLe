@@ -122,6 +122,12 @@ axiom
     | DISJ  '(' propertyExpr (',' propertyExpr)+ ')' # DisjointRoleAxiom
     | name DOMAIN name                              # AnnPropDomainAxiom
     | name RANGE  name                              # AnnPropRangeAxiom
+    // Role inclusion, stated. `p \u2291 q` is read as one already when nothing else
+    // claims the names, but when the super-property is punned as a class the
+    // symbolic form has two readings and the document cannot ask for this one.
+    // propertyExpr on both sides, so `p \u2291\u1D63 q\u207B` is sayable, as it is
+    // for every other role axiom here.
+    | propertyExpr SUBROLE propertyExpr             # SubRoleAxiom
     | chainExpr SUBCLASS propertyExpr               # SubPropertyChainAxiom
     | name EQUIV chainExpr                          # PropertyChainEquivAxiom
     | propertyExpr EQUIV propertyExpr SUBCLASS propertyExpr # ChainedEquivSubAxiom
@@ -363,6 +369,11 @@ SELF         : 'Self'   ;   // ObjectHasSelf filler
 FORALL       : '\u2200' ;   // ∀
 TOP          : '\u22A4' ;   // ⊤
 BOTTOM       : '\u22A5' ;   // ⊥
+// Longest match puts this ahead of SUBCLASS wherever the two meet, so ⊑ itself is
+// unchanged. U+1D63 is inside the NameStart range, so `ᵣq` was a legal name and
+// `p ⊑ᵣq` — with no space — now reads as this operator instead. A space
+// restores the old reading; nothing else is affected.
+SUBROLE      : '\u2291\u1D63' ;  // ⊑ᵣ
 SUBCLASS     : '\u2291' ;   // ⊑
 EQUIV        : '\u2261' ;   // ≡
 UNION        : '\u2294' | '\u2A06' ;   // ⊔ or ⨆ (N-ARY SQUARE UNION)

@@ -144,6 +144,7 @@ public class DLEOntologyParser extends AbstractOWLParser {
                 scanner.getDatatypeNames(),
                 tokens);
             visitor.useImportedDatatypes(importedDatatypes);
+            visitor.useRoleInclusionPairs(scanner.getRoleInclusionPairs());
             visitor.visit(tree);
 
             // Collected here, not at the end of the parse. Everything below can throw —
