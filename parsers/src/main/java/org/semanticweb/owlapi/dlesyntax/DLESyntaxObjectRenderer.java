@@ -26,6 +26,8 @@ import org.semanticweb.owlapi.model.OWLObjectHasValue;
 import org.semanticweb.owlapi.model.OWLObjectHasSelf;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import org.semanticweb.owlapi.model.OWLReflexiveObjectPropertyAxiom;
+import org.semanticweb.owlapi.model.OWLProperty;
+import org.semanticweb.owlapi.model.parameters.Imports;
 import org.semanticweb.owlapi.model.OWLSubDataPropertyOfAxiom;
 import org.semanticweb.owlapi.model.OWLSubObjectPropertyOfAxiom;
 import org.semanticweb.owlapi.model.OWLSubPropertyChainOfAxiom;
@@ -1315,11 +1317,35 @@ public class DLESyntaxObjectRenderer extends DLSyntaxObjectRenderer {
         write(shortFormIRI(axiom.getRange()));
     }
 
+    /**
+     * The operator a role inclusion is written with.
+     *
+     * <p>{@code \u2291} where the names leave no doubt, and {@code \u2291\u1D63} where the
+     * super-property is also a class. There the symbolic form has two readings and the
+     * reader picks by evidence gathered elsewhere, so a document written with {@code \u2291}
+     * could come back as a class subsumption — and an ontology holding both axioms was
+     * written as the same line twice, with nothing to tell the two apart.
+     *
+     * <p>Only where it is needed, so that no document without a pun changes.
+     */
+    private void writeRoleInclusionOperator(OWLPropertyExpression superProperty) {
+        if (ontology != null && !superProperty.isAnonymous()
+                && ontology.containsClassInSignature(
+                    ((OWLProperty) superProperty).getIRI(), Imports.INCLUDED)) {
+            write(ROLE_SUBCLASS);
+        } else {
+            write(DLSyntax.SUBCLASS);
+        }
+    }
+
+    /** {@code \u2291\u1D63} \u2014 role inclusion, said rather than inferred. */
+    private static final String ROLE_SUBCLASS = "\u2291\u1D63";
+
     @Override
     public void visit(OWLSubObjectPropertyOfAxiom axiom) {
         axiom.getSubProperty().accept(this);
         write(" ");
-        write(DLSyntax.SUBCLASS);
+        writeRoleInclusionOperator(axiom.getSuperProperty());
         write(" ");
         axiom.getSuperProperty().accept(this);
     }
@@ -1328,7 +1354,7 @@ public class DLESyntaxObjectRenderer extends DLSyntaxObjectRenderer {
     public void visit(OWLSubDataPropertyOfAxiom axiom) {
         axiom.getSubProperty().accept(this);
         write(" ");
-        write(DLSyntax.SUBCLASS);
+        writeRoleInclusionOperator(axiom.getSuperProperty());
         write(" ");
         axiom.getSuperProperty().accept(this);
     }
