@@ -2415,6 +2415,20 @@ class DLESyntaxAxiomVisitor extends DLESyntaxBaseVisitor<OWLObject> {
                 return null;
             }
         }
+        // `X : owl:Class`, `T : rdfs:Datatype` and the rest say what X *is*, not that it
+        // belongs to something. A class assertion here would instead make the metaclass a
+        // class with X among its members, which is a different claim — and the same
+        // reading `(X, owl:Class) : rdf:type` already gets.
+        if (loneClassName != null) {
+            IRI metaIri = expandNameText(loneClassName);
+            EntityType<?> metaclass = metaIri == null ? null : METACLASSES.get(metaIri.toString());
+            IRI subject = metaclass == null ? null : expandNameText(first);
+            if (subject != null) {
+                axioms.add(df.getOWLDeclarationAxiom(df.getOWLEntity(metaclass, subject)));
+                return null;
+            }
+        }
+
         assertClass(first, ctx.classExpr(), ctx);
         return null;
     }
