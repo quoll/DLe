@@ -474,11 +474,13 @@ class PunnedNameTest {
     /**
      * The pun's children must keep their sub-property axioms even with no annotations.
      *
-     * <p>{@link DualDeclarationResolver} pushes a dual declaration down to any unannotated
+     * <p>A post-processing pass used to push a dual declaration down to any unannotated
      * sub-property, rewriting {@code SubObjectPropertyOf(Y,X)} as {@code SubClassOf(Y,X)} —
-     * the exact corruption the kind statements exist to prevent. It is now told to leave a
-     * stated kind alone. Before that, the mechanism worked only on documents whose entities
-     * all carried labels, which every SNOMED CT extract does, so it looked correct.
+     * the exact corruption the kind statements exist to prevent. It worked only on
+     * documents whose entities all carried labels, which every SNOMED CT extract does, so
+     * it looked correct. The pass is gone; the scan settles where a property hierarchy
+     * ends without consulting an annotation, so this holds for the same reason every other
+     * document does.
      */
     @Test
     void aStatedPunIsNotUndoneWhenItsChildIsUnannotated() throws Exception {

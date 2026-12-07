@@ -102,7 +102,6 @@ class DLESyntaxAxiomVisitor extends DLESyntaxBaseVisitor<OWLObject> {
         roleInclusionPairs = pairs;
     }
 
-    private final Set<IRI> statedKindIRIs = new HashSet<>();
     /** Token stream used to retrieve hidden comment tokens; null means comments are not captured. */
     private final CommonTokenStream tokenStream;
 
@@ -167,8 +166,6 @@ class DLESyntaxAxiomVisitor extends DLESyntaxBaseVisitor<OWLObject> {
     List<String> getDocumentComments() { return documentComments; }
     Map<String, String> getPrefixes() { return prefixes; }
 
-    /** IRIs whose kind the document stated; see {@link #statedKindIRIs}. */
-    Set<IRI> getStatedKindIRIs() { return statedKindIRIs; }
     IRI getOntologyIRI()              { return ontologyIRI; }
     IRI getVersionIRI()               { return versionIRI; }
     int getVersionLine()              { return versionLine; }
@@ -1225,17 +1222,6 @@ class DLESyntaxAxiomVisitor extends DLESyntaxBaseVisitor<OWLObject> {
         String subName = PropertyExprs.coreNameText(subCtx);
         String supName = PropertyExprs.coreNameText(supCtx);
 
-        // Both ends are stated kinds. DualDeclarationResolver pushes a pun down from a
-        // super-property to its unannotated children, rewriting SubObjectPropertyOf into
-        // SubClassOf — which is the whole of what this operator is written to prevent, and
-        // which undid it silently until the exemption reached here. The resolver already
-        // exempts what `⊑ owl:topObjectProperty` states; this says the same thing about a
-        // pair rather than about one name.
-        for (String name : new String[] {subName, supName}) {
-            if (name == null) continue;
-            IRI iri = expandNameText(name);
-            if (iri != null) statedKindIRIs.add(iri);
-        }
 
         // Bare names only, as the `⊑` path requires: an annotation property has no
         // inverse in OWL, so `ap⁻` is not one of these and must not be read as one.
@@ -2855,7 +2841,6 @@ class DLESyntaxAxiomVisitor extends DLESyntaxBaseVisitor<OWLObject> {
                 IRI iri = expandNameText(lhs);
                 if (iri == null) return false;
                 axioms.add(df.getOWLDeclarationAxiom(df.getOWLDatatype(iri)));
-                statedKindIRIs.add(iri);
                 return true;
             }
         }
@@ -2865,7 +2850,6 @@ class DLESyntaxAxiomVisitor extends DLESyntaxBaseVisitor<OWLObject> {
             IRI iri = expandNameText(lhs);
             if (iri == null) return false;
             axioms.add(df.getOWLDeclarationAxiom(df.getOWLClass(iri)));
-            statedKindIRIs.add(iri);
             return true;
         }
         return false;

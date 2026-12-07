@@ -148,7 +148,7 @@ public class DLEOntologyParser extends AbstractOWLParser {
             visitor.visit(tree);
 
             // Collected here, not at the end of the parse. Everything below can throw —
-            // the identity checks, DualDeclarationResolver, an import load under a
+            // the identity checks, an import load under a
             // non-silent strategy — and a diagnostic the visitor has already raised is
             // exactly what a reader needs when one of those fails. Reported last, they
             // were dropped on every failing path, which is the silence the shared sink
@@ -159,11 +159,6 @@ public class DLEOntologyParser extends AbstractOWLParser {
                 .addAxioms(ontology, new java.util.HashSet<>(visitor.getAxioms()));
             removeImplicitKindAxioms(ontology);
 
-            // Before DefaultLabelAdder, and that order is load-bearing. The resolver only
-            // pushes a dual declaration down to sub-properties that carry no annotation
-            // assertions, and the label adder gives almost every entity one — so running it
-            // first would disable the resolver silently, with no test to notice.
-            DualDeclarationResolver.resolve(ontology, visitor.getStatedKindIRIs());
             DefaultLabelAdder.addDefaultLabels(ontology);
 
             // A comment that belongs to no entity belongs to the document, so it is kept as
