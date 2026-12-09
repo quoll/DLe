@@ -854,6 +854,35 @@ class EntityTypeScanner extends DLESyntaxBaseVisitor<Void> {
         // is one may appear below this line — classifying on sight made `ap ⊑ᵣ bp` report
         // ap as both an annotation property and an object property, for a document that
         // says nothing of the kind.
+        // `p ⊑ᵣ owl:topDataProperty` is the kind marker, not a role inclusion. It is
+        // written with this operator precisely when `p` is also a class, where `⊑` would
+        // read as a class subsumption — so this is the only spelling available, and
+        // treating it as an ordinary inclusion made a group with `owl:topDataProperty` in
+        // it. Nothing records a kind for that name, so the group settled nothing and the
+        // property fell to the object default: the one line stating the kind outright was
+        // the one line that did not reach it (#87).
+        //
+        // Handled before the positions are collected, because classifyRoleInclusionPositions
+        // would otherwise write the name into objectPropertyNames as a default.
+        String markerSub = PropertyExprs.coreNameText(ctx.propertyExpr(0));
+        String markerSup = PropertyExprs.coreNameText(ctx.propertyExpr(1));
+        String topProperty = markerSup == null ? null : topPropertyIri(markerSup);
+        if (markerSub != null && topProperty != null
+                && !PropertyExprs.isInverse(ctx.propertyExpr(0))) {
+            explicitRole.add(markerSub);
+            // STATED, as for the `⊑` spelling: the document says the kind outright, which
+            // is firmer than any position and firmer than anything propagation reaches.
+            recordKind(markerSub, TOP_DATA_PROPERTY_IRI.equals(topProperty),
+                Findings.Certainty.STATED, ctx.start.getLine());
+            if (TOP_DATA_PROPERTY_IRI.equals(topProperty)) {
+                dataPropertyNames.add(markerSub);
+                objectPropertyNames.remove(markerSub);
+            } else if (!dataPropertyNames.contains(markerSub)) {
+                objectPropertyNames.add(markerSub);
+            }
+            return null;
+        }
+
         roleInclusionPositions.addAll(ctx.propertyExpr());
         List<String> names = new ArrayList<>();
         for (DLESyntaxParser.PropertyExprContext propCtx : ctx.propertyExpr()) {
