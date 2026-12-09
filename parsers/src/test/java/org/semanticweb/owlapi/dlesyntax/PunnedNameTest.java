@@ -553,10 +553,7 @@ class PunnedNameTest {
 
         String written = writeOf(o);
         assertEquals(1, countOccurrences(statementsOnly(written), "lowerCase ⊑ ⊤"),
-            () -> "the authored axiom is written, as the axiom it is:\n" + written);
-        assertEquals(0, countOccurrences(statementsOnly(written), "lowerCase : owl:Class"),
-            () -> "and the declaration is not written beside it, because the subsumption"
-                + " already says the name is a class:\n" + written);
+            () -> "the kind statement and the axiom must not both be written:\n" + written);
         OWLOntology back = parse(written);
         assertTrue(back.containsAxiom(authored),
             () -> "the ⊤ subsumption must survive: " + back.getLogicalAxioms());
@@ -580,8 +577,8 @@ class PunnedNameTest {
             df.getOWLClass(IRI.create(NS + "other"))));
 
         String body = statementsOnly(writeOf(o));
-        assertEquals(1, countOccurrences(body, "lowerCase : owl:Class"), () -> body);
-        assertEquals(1, countOccurrences(body, "other : owl:Class"), () -> body);
+        assertEquals(1, countOccurrences(body, "lowerCase ⊑ ⊤"), () -> body);
+        assertEquals(1, countOccurrences(body, "other ⊑ ⊤"), () -> body);
     }
 
     /** Writes an ontology as DLe with the test namespace as the default prefix. */
@@ -678,19 +675,23 @@ class PunnedNameTest {
     // ── The statements are consumed, not turned into axioms ─────────────────
 
     /**
-     * Checked on what the writer produces, not on hand-written text.
+     * What the writer's own kind statement costs, stated plainly.
      *
-     * <p>It used to be checked on {@code n:7 ⊑ ⊤} in the fixture, on the rule that a
-     * {@code ⊤} subsumption on a punned name is a declaration rather than an axiom. That
-     * rule is gone: the line is the one an author writes for an ordinary class, and the
-     * only thing separating the two readings was whether a kind marker stood elsewhere —
-     * a marker this writer adds, so the same line meant one thing before a round trip and
-     * another after it (#90). The class half of a pun is written {@code X : owl:Class}
-     * now, and the property that matters is unchanged: whatever the writer invents to
-     * record a kind must come back as a declaration and nothing more.
+     * <p>It used to cost nothing, because {@code X ⊑ ⊤} on a name already known to be a
+     * role was consumed into a declaration. That rule is what made the line mean one
+     * thing before a round trip and another after it (#90), and it is gone: {@code X ⊑ ⊤}
+     * is the subsumption it looks like, wherever it appears and whoever wrote it.
+     *
+     * <p>So a pun that arrived from OWL carrying only declarations gains
+     * {@code SubClassOf(X, owl:Thing)} on the way back. It is a tautology — entailed by
+     * the ontology it was added to, so nothing follows from it that did not already — and
+     * it settles after one pass. That is the price of the line meaning one thing. The
+     * alternative was to write the class half as {@code X : owl:Class}, which costs
+     * nothing at all, and it was rejected: a TBox statement should not drop to an instance
+     * assertion to record that a name is a class.
      */
     @Test
-    void theKindStatementsAddNoAxioms() throws Exception {
+    void theWritersKindStatementCostsOneTautologyAndThenSettles() throws Exception {
         OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
         OWLOntology o = manager.createOntology();
         OWLDataFactory df = manager.getOWLDataFactory();
@@ -699,20 +700,24 @@ class PunnedNameTest {
         manager.addAxiom(o, df.getOWLDeclarationAxiom(df.getOWLObjectProperty(pun)));
 
         String written = writeOf(o);
-        // Prefix-agnostic: the fixture builds the ontology through the API, which declares
-        // no `n:`, so the writer binds one of its own.
-        assertTrue(written.contains(":7 : owl:Class"), () -> written);
+        assertTrue(statementsOnly(written).contains(":7 ⊑ ⊤"), () -> written);
         OWLOntology back = parse(written);
 
-        assertFalse(back.containsAxiom(df.getOWLSubClassOfAxiom(
+        assertTrue(back.containsAxiom(df.getOWLSubClassOfAxiom(
                 df.getOWLClass(pun), df.getOWLThing())),
-            () -> "a declaration the writer invented must not come back as a subsumption: "
+            () -> "the statement is an axiom now, and a tautology: "
                 + back.getLogicalAxioms());
         assertFalse(back.getLogicalAxioms().toString().contains("topObjectProperty"),
-            () -> "owl:topObjectProperty must not appear in an axiom: "
-                + back.getLogicalAxioms());
-        assertEquals(o.getLogicalAxioms(), back.getLogicalAxioms(),
-            "and the pun carries no logical axioms either way");
+            () -> "the property half still costs nothing — removeImplicitKindAxioms takes"
+                + " it: " + back.getLogicalAxioms());
+        assertTrue(back.containsEntityInSignature(df.getOWLObjectProperty(pun))
+                && back.containsEntityInSignature(df.getOWLClass(pun)),
+            "and the pun survives, which is the point of writing the statements at all");
+
+        // Once, not once per pass.
+        assertEquals(parse(written).getLogicalAxioms(),
+            parse(writeOf(parse(written))).getLogicalAxioms(),
+            "the tautology is gained once and the axiom set then settles");
     }
 
     /**
@@ -850,7 +855,7 @@ class PunnedNameTest {
             df.getOWLObjectComplementOf(df.getOWLClass(child))));
 
         String first = write(o);
-        assertTrue(statementsOnly(first).contains("child : owl:Class"),
+        assertTrue(statementsOnly(first).contains("child ⊑ ⊤"),
             () -> "the writer must invent the statement, or this proves nothing:\n" + first);
         assertTrue(statementsOnly(first).contains("child ⊑ ¬child"),
             () -> "and the block needs a second line, or there is no order to get wrong:\n"

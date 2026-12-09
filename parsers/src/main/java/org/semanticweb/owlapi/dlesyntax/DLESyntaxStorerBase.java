@@ -423,13 +423,14 @@ public abstract class DLESyntaxStorerBase extends DLSyntaxStorerBase {
         if (entity.isOWLClass()
                 && (punStatements || classContradictsCase || classUnderPun || declarationOnly)
                 && !thingSubsumptionExists(iri)) {
-            // `X : owl:Class`, not `X ⊑ ⊤`. The two say different things and only one of
-            // them is what this is for: a declaration. Spelled `X ⊑ ⊤` it was
-            // indistinguishable from the subsumption an author writes, so the reader had
-            // to guess between them from whether a kind marker was present — a marker
-            // this writer adds. An implicit pun therefore read one way before a round trip
-            // and the other way after, losing `SubClassOf(X, owl:Thing)` (#90).
-            pendingKindStatements.add(name + " : owl:Class");
+            // `X ⊑ ⊤`, the inclusion axiom, and not the assertion form `X : owl:Class`.
+            // The assertion would say what this means exactly and cost nothing to read,
+            // but it says it in the ABox: dropping a TBox statement to an instance
+            // assertion to record a class is the wrong shape for the language, whatever
+            // it buys the round trip. So the reader stops guessing instead — see the
+            // TopAtom note in DLESyntaxAxiomVisitor — and `X ⊑ ⊤` means the subsumption
+            // it has always meant, here and when an author writes it (#90).
+            pendingKindStatements.add(name + " ⊑ ⊤");
             wrote = true;
         }
         // The kind is taken from the entity being written, not from the signature. Reading
