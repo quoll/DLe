@@ -1416,8 +1416,15 @@ class EntityTypeScanner extends DLESyntaxBaseVisitor<Void> {
                 for (String name : group) {
                     Findings.Finding d =
                         findings.firmestOf(name, Findings.Kind.DATA_PROPERTY);
-                    Findings.Finding o =
-                        findings.firmestOf(name, Findings.Kind.OBJECT_PROPERTY);
+                    // Discounting the predicate-filler evidence, exactly as
+                    // reportKindConflicts does. `∃p.somePredicate` records object evidence
+                    // against p because the filler parses as a class; a predicate says
+                    // nothing about the kind of the role in front of it. Judged here and
+                    // not there, `p ⊑ᵣ q` rejected documents that `p ⊑ q` accepted.
+                    // Only object findings can come from a filler, so only this one is
+                    // filtered.
+                    Findings.Finding o = findings.firmestOf(
+                        name, Findings.Kind.OBJECT_PROPERTY, f -> fromPredicateFiller(name, f));
                     if (d != null && d.certainty.isEvidence()) {
                         dataMember = name;
                         dataFound = d;

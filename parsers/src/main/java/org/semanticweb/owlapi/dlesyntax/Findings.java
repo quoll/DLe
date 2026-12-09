@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import javax.annotation.Nullable;
 
@@ -158,8 +159,23 @@ final class Findings {
     /** The firmest finding of a given kind, or null. Used to name a line in a diagnostic. */
     @Nullable
     Finding firmestOf(String name, Kind kind) {
+        return firmestOf(name, kind, f -> false);
+    }
+
+    /**
+     * The same, ignoring findings the caller knows are not evidence of anything.
+     *
+     * <p>Same need as {@link #propertyKindConflict(String, Predicate)}: a restriction's
+     * filler that turns out to be a predicate reference recorded object evidence that is
+     * not evidence of anything. Both checks judge the same findings, so both have to
+     * discount it, or a document passes one and is rejected by the other.
+     *
+     * @param exclude findings to leave out
+     */
+    @Nullable
+    Finding firmestOf(String name, Kind kind, Predicate<Finding> exclude) {
         return of(name).stream()
-            .filter(f -> f.kind == kind)
+            .filter(f -> f.kind == kind && !exclude.test(f))
             .max(Comparator.comparing(f -> f.certainty))
             .orElse(null);
     }
@@ -193,7 +209,7 @@ final class Findings {
      *
      * @param exclude findings to leave out of the comparison
      */
-    Finding[] propertyKindConflict(String name, java.util.function.Predicate<Finding> exclude) {
+    Finding[] propertyKindConflict(String name, Predicate<Finding> exclude) {
         List<Finding> evidence = new ArrayList<>();
         for (Kind kind : Kind.values()) {
             if (!kind.isProperty()) continue;
