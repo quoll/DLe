@@ -674,15 +674,71 @@ class PunnedNameTest {
 
     // ── The statements are consumed, not turned into axioms ─────────────────
 
+    /**
+     * What the writer's own kind statement costs, stated plainly.
+     *
+     * <p>It used to cost nothing, because {@code X ⊑ ⊤} on a name already known to be a
+     * role was consumed into a declaration. That rule is what made the line mean one
+     * thing before a round trip and another after it (#90), and it is gone: {@code X ⊑ ⊤}
+     * is the subsumption it looks like, wherever it appears and whoever wrote it.
+     *
+     * <p>So a pun that arrived from OWL carrying only declarations gains
+     * {@code SubClassOf(X, owl:Thing)} on the way back. It is a tautology — entailed by
+     * the ontology it was added to, so nothing follows from it that did not already — and
+     * it settles after one pass. That is the price of the line meaning one thing. The
+     * alternative was to write the class half as {@code X : owl:Class}, which costs
+     * nothing at all, and it was rejected: a TBox statement should not drop to an instance
+     * assertion to record that a name is a class.
+     */
     @Test
-    void theKindStatementsAddNoAxioms() throws Exception {
+    void theWritersKindStatementCostsOneTautologyAndThenSettles() throws Exception {
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLOntology o = manager.createOntology();
+        OWLDataFactory df = manager.getOWLDataFactory();
+        IRI pun = IRI.create(N + "7");
+        manager.addAxiom(o, df.getOWLDeclarationAxiom(df.getOWLClass(pun)));
+        manager.addAxiom(o, df.getOWLDeclarationAxiom(df.getOWLObjectProperty(pun)));
+
+        String written = writeOf(o);
+        assertTrue(statementsOnly(written).contains(":7 ⊑ ⊤"), () -> written);
+        OWLOntology back = parse(written);
+
+        assertTrue(back.containsAxiom(df.getOWLSubClassOfAxiom(
+                df.getOWLClass(pun), df.getOWLThing())),
+            () -> "the statement is an axiom now, and a tautology: "
+                + back.getLogicalAxioms());
+        assertFalse(back.getLogicalAxioms().toString().contains("topObjectProperty"),
+            () -> "the property half still costs nothing — removeImplicitKindAxioms takes"
+                + " it: " + back.getLogicalAxioms());
+        assertTrue(back.containsEntityInSignature(df.getOWLObjectProperty(pun))
+                && back.containsEntityInSignature(df.getOWLClass(pun)),
+            "and the pun survives, which is the point of writing the statements at all");
+
+        // Once, not once per pass.
+        assertEquals(parse(written).getLogicalAxioms(),
+            parse(writeOf(parse(written))).getLogicalAxioms(),
+            "the tautology is gained once and the axiom set then settles");
+    }
+
+    /**
+     * The other half of the same coin, and the fault that prompted the change: an author's
+     * {@code X ⊑ ⊤} on a name that is also a property is a subsumption, and survives being
+     * written and read back. It used to be swallowed as the pun's class marker, so
+     * {@code SubClassOf(X, owl:Thing)} was present before a round trip and gone after.
+     */
+    @Test
+    void anAuthoredTopSubsumptionOnAPunSurvivesARoundTrip() throws Exception {
         OWLDataFactory df = OWLManager.getOWLDataFactory();
         OWLOntology o = parse(PUN);
-        assertFalse(o.containsAxiom(df.getOWLSubClassOfAxiom(
-                df.getOWLClass(IRI.create(N + "7")), df.getOWLThing())),
-            "X ⊑ ⊤ for a punned name is a declaration, not a subsumption to owl:Thing");
-        assertFalse(o.getLogicalAxioms().toString().contains("topObjectProperty"),
-            "owl:topObjectProperty must not appear in an axiom: " + o.getLogicalAxioms());
+        OWLAxiom authored = df.getOWLSubClassOfAxiom(
+            df.getOWLClass(IRI.create(N + "7")), df.getOWLThing());
+        assertTrue(o.containsAxiom(authored),
+            () -> "the author wrote n:7 ⊑ ⊤: " + o.getLogicalAxioms());
+
+        OWLOntology back = parse(writeOf(o));
+        assertTrue(back.containsAxiom(authored),
+            () -> "and it must still be there: " + back.getLogicalAxioms());
+        assertEquals(o.getLogicalAxioms(), back.getLogicalAxioms());
     }
 
     // ── What must not change ────────────────────────────────────────────────

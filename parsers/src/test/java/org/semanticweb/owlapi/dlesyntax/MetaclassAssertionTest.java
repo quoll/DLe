@@ -109,4 +109,50 @@ class MetaclassAssertionTest {
         assertTrue(parse("graphlake:x : rdfs:Datatype\n")
             .containsDatatypeInSignature(IRI.create(GL + "x")));
     }
+
+    // ── Pass one knows them too ─────────────────────────────────────────────
+
+    /**
+     * The visitor has known the metaclasses since this feature landed; the scanner had
+     * not, so a document could say outright what a name was and pass one would still not
+     * know. That matters wherever classification decides how a *different* line reads.
+     */
+    @Test
+    void theScannerLearnsTheKindSoANeighbouringLineReadsRight() throws Exception {
+        // `a ⊑ b` between two bare names is a class subsumption unless something makes
+        // them properties. The assertion is the only thing here that does — and the names
+        // are capitalised on purpose, because the reader's case heuristic reads a
+        // lower-case pair as roles on its own and would carry the test without the
+        // scanner knowing anything.
+        OWLOntology o = parse("R : owl:ObjectProperty\nSub ⊑ R\n");
+        assertTrue(o.axioms(AxiomType.SUB_OBJECT_PROPERTY).findAny().isPresent(),
+            () -> "Sub ⊑ R should be a sub-property axiom: " + o.getLogicalAxioms());
+    }
+
+    @Test
+    void theDataSpellingReachesPassOneAsWell() throws Exception {
+        // Capitalised for the same reason, and because the case heuristic yields an
+        // OBJECT property and so could never produce this axiom by itself.
+        OWLOntology o = parse("D : owl:DatatypeProperty\nSub ⊑ D\n");
+        assertTrue(o.axioms(AxiomType.SUB_DATA_PROPERTY).findAny().isPresent(),
+            () -> "Sub ⊑ D should be a sub-data-property axiom: " + o.getLogicalAxioms());
+    }
+
+    /** `X : owl:Class` says X is a class. It does not say owl:Class is one. */
+    @Test
+    void theMetaclassItselfIsNotAClassOfThisDocument() throws Exception {
+        OWLOntology o = parse("X : owl:Class\n");
+        assertFalse(o.containsClassInSignature(
+                IRI.create("http://www.w3.org/2002/07/owl#Class")),
+            "owl:Class is the vocabulary of the statement, not a class of this document");
+        assertTrue(o.containsClassInSignature(IRI.create(NS + "X")));
+    }
+
+    /** And the subject of one is not an individual, as an assertion's subject would be. */
+    @Test
+    void theSubjectIsNotAnIndividual() throws Exception {
+        OWLOntology o = parse("X : owl:Class\n");
+        assertFalse(o.axioms(AxiomType.CLASS_ASSERTION).findAny().isPresent());
+        assertFalse(o.containsIndividualInSignature(IRI.create(NS + "X")));
+    }
 }
