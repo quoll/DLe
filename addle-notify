@@ -1,0 +1,4 @@
+# Get addle token from: https://github.com/settings/personal-access-tokens/new
+
+gh secret set ADDLE_DISPATCH_TOKEN --repo quoll/DLe
+
