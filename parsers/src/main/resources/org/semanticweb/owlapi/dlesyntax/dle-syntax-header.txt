@@ -25,6 +25,8 @@
 # Assertions:
 # a : C  — a is an instance of C; C(a) in FOL
 # (a,b) : r  — a is related to b by the role r; r(a,b) in FOL
+# X : rdfs:Datatype  — declares what X is rather than asserting membership; also owl:Class,
+#      owl:ObjectProperty, owl:DatatypeProperty, owl:AnnotationProperty, owl:NamedIndividual
 #
 # DLe extensions:
 # name[facet ⊓ …]  — narrows a datatype: xsd:integer[≥1 ⊓ ≤40], xsd:string[matches "[A-Z]{3}"]; matches is xsd:pattern
