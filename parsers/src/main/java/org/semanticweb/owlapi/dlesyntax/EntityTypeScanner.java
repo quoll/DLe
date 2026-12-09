@@ -1635,6 +1635,8 @@ class EntityTypeScanner extends DLESyntaxBaseVisitor<Void> {
      * gain an axiom from it the way the property markers can.
      */
     static final String RDFS_LITERAL_IRI = "http://www.w3.org/2000/01/rdf-schema#Literal";
+    /** {@code rdfs:Datatype}, the metaclass a datatype declaration asserts membership of. */
+    static final String RDFS_DATATYPE_IRI = "http://www.w3.org/2000/01/rdf-schema#Datatype";
 
     private static final String TOP_OBJECT_PROPERTY_IRI = OWL_NS + "topObjectProperty";
     private static final String TOP_DATA_PROPERTY_IRI   = OWL_NS + "topDataProperty";
@@ -1985,6 +1987,17 @@ class EntityTypeScanner extends DLESyntaxBaseVisitor<Void> {
             String rhs = singleBareName(sub.classExpr(1));
             if (lhs != null && rhs != null && RDFS_LITERAL_IRI.equals(resolve(rhs))) {
                 markDatatype(lhs, sub.start.getLine());
+            }
+        }
+        // `T : rdfs:Datatype` — the assertion spelling of the same declaration, and the
+        // one a reader reaches for when saying what kind of thing a name is. Collected
+        // here with the others, so a use of T above this line resolves as it does below.
+        if (tree instanceof DLESyntaxParser.ClassAssertionAxiomContext) {
+            DLESyntaxParser.ClassAssertionAxiomContext assertion =
+                (DLESyntaxParser.ClassAssertionAxiomContext) tree;
+            String cls = singleBareName(assertion.classExpr());
+            if (cls != null && RDFS_DATATYPE_IRI.equals(resolve(cls))) {
+                markDatatype(assertion.name().getText(), assertion.start.getLine());
             }
         }
         if (tree instanceof DLESyntaxParser.EquivAxiomContext) {
