@@ -423,7 +423,13 @@ public abstract class DLESyntaxStorerBase extends DLSyntaxStorerBase {
         if (entity.isOWLClass()
                 && (punStatements || classContradictsCase || classUnderPun || declarationOnly)
                 && !thingSubsumptionExists(iri)) {
-            pendingKindStatements.add(name + " ⊑ ⊤");
+            // `X : owl:Class`, not `X ⊑ ⊤`. The two say different things and only one of
+            // them is what this is for: a declaration. Spelled `X ⊑ ⊤` it was
+            // indistinguishable from the subsumption an author writes, so the reader had
+            // to guess between them from whether a kind marker was present — a marker
+            // this writer adds. An implicit pun therefore read one way before a round trip
+            // and the other way after, losing `SubClassOf(X, owl:Thing)` (#90).
+            pendingKindStatements.add(name + " : owl:Class");
             wrote = true;
         }
         // The kind is taken from the entity being written, not from the signature. Reading

@@ -252,7 +252,6 @@ class EntityTypeScanner extends DLESyntaxBaseVisitor<Void> {
     Set<String> getDataPropertyNames()   { return dataPropertyNames; }
     Set<String> getPredicateNames()      { return predicateNames; }
     /** Names the document states are roles, via {@code X ⊑ owl:topObjectProperty}. */
-    Set<String> getExplicitRoleNames()   { return explicitRole; }
     Set<String> getRoleInclusionPairs()  { return roleInclusionPairs; }
     Set<String> getAnnotationPropertyNames() { return annotationPropertyNames; }
     Set<String> getDatatypeNames()       { return datatypeNames; }
@@ -660,8 +659,76 @@ class EntityTypeScanner extends DLESyntaxBaseVisitor<Void> {
         // way, and that is all this pass needs. Only a bare name is recorded; a complex
         // expression is already unambiguous and its parts are classified by visiting it.
         String cls = singleBareName(ctx.classExpr());
+        // A metaclass assertion is not a class assertion, so neither name is classified
+        // as one: the subject is not an individual and `owl:Class` is not a class of this
+        // document. Only the first half of that is observable — the visitor short-circuits
+        // these statements, so marking `owl:Class` here would never reach the signature —
+        // but the set is what the class barrier reads, and putting the OWL vocabulary in
+        // it to no purpose is not worth the saving.
+        if (cls != null
+                && noteMetaclassKind(ctx.name().getText(), cls, ctx.start.getLine())) {
+            return null;
+        }
         if (cls != null) markClass(cls, Findings.Certainty.POSITIONAL, ctx.start.getLine());
         return visitChildren(ctx);
+    }
+
+    /** What `X : owl:Class` and its kin say about X, keyed by the metaclass IRI. */
+    private static final Map<String, Findings.Kind> METACLASS_KINDS = new LinkedHashMap<>();
+    static {
+        METACLASS_KINDS.put(EntityTypeScanner.OWL_NS + "Class", Findings.Kind.CLASS);
+        METACLASS_KINDS.put(EntityTypeScanner.OWL_NS + "ObjectProperty", Findings.Kind.OBJECT_PROPERTY);
+        METACLASS_KINDS.put(EntityTypeScanner.OWL_NS + "DatatypeProperty", Findings.Kind.DATA_PROPERTY);
+        METACLASS_KINDS.put(EntityTypeScanner.OWL_NS + "AnnotationProperty", Findings.Kind.ANNOTATION_PROPERTY);
+        // owl:NamedIndividual and rdfs:Datatype are here to be recognised, not recorded: an
+        // individual is not one of the kinds this pass has to settle, and a datatype is
+        // settled by the pre-pass, which has to run before any filler mentioning it is read.
+        METACLASS_KINDS.put(EntityTypeScanner.OWL_NS + "NamedIndividual", null);
+        METACLASS_KINDS.put(EntityTypeScanner.RDFS_NS + "Datatype", null);
+    }
+
+    /**
+     * Records what {@code X : owl:ObjectProperty} and its kin say about X.
+     *
+     * <p>Returns whether the statement was one of them, in which case it is not a class
+     * assertion at all and neither name is classified as the assertion form would have
+     * them: the subject is not an individual, and {@code owl:Class} is not a class of this
+     * document.
+     *
+     * <p>The visitor has known these since the metaclass work; this pass did not, so a
+     * document could say outright what a name was and pass one would still not know. The
+     * Python implementation has recorded them from the start — see its {@code
+     * _note_metaclass_kind} — and the two are meant to agree.
+     *
+     * <p>STATED: the document says the kind outright, as it does for {@code X ⊑
+     * owl:topObjectProperty}, which is firmer than any position and firmer than anything
+     * propagation reaches.
+     */
+    private boolean noteMetaclassKind(String subject, String metaclass, int line) {
+        String iri = resolve(metaclass);
+        if (iri == null || !METACLASS_KINDS.containsKey(iri)) return false;
+        Findings.Kind kind = METACLASS_KINDS.get(iri);
+        if (kind == Findings.Kind.CLASS) {
+            markClass(subject, Findings.Certainty.STATED, line);
+        } else if (kind == Findings.Kind.ANNOTATION_PROPERTY) {
+            annotationPropertyNames.add(subject);
+            findings.record(subject, kind, Findings.Certainty.STATED, line);
+        } else if (kind != null) {
+            boolean isData = kind == Findings.Kind.DATA_PROPERTY;
+            // Not added to explicitRole. The `⊑ owl:topObjectProperty` path does, and
+            // mirroring it here looked right, but the set only blocks data propagation
+            // onto a name — and recordKind has just given this one STATED evidence of its
+            // own, which the propagation guards already test. No input could be found
+            // where the two differ, so the line went rather than stay unexplained.
+            recordKind(subject, isData, Findings.Certainty.STATED, line);
+            if (isData) {
+                dataPropertyNames.add(subject);
+                objectPropertyNames.remove(subject);
+            } else if (!dataPropertyNames.contains(subject)) {
+                objectPropertyNames.add(subject);
+            }
+        }
+        return true;
     }
 
 

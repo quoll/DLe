@@ -62,7 +62,7 @@ class DeclarationOnlyDetectionTest {
         String written = write(
             df.getOWLDeclarationAxiom(cls("Subject")),
             df.getOWLAnnotationPropertyDomainAxiom(ann("note"), cls("Subject").getIRI()));
-        assertFalse(written.contains("Subject ⊑ ⊤"),
+        assertFalse(written.contains("Subject : owl:Class"),
             () -> "the domain mentions it, so no kind need be stated:\n" + written);
     }
 
@@ -72,7 +72,7 @@ class DeclarationOnlyDetectionTest {
         String written = write(
             df.getOWLDeclarationAxiom(cls("Target")),
             df.getOWLAnnotationPropertyRangeAxiom(ann("note"), cls("Target").getIRI()));
-        assertFalse(written.contains("Target ⊑ ⊤"),
+        assertFalse(written.contains("Target : owl:Class"),
             () -> "the range mentions it, so no kind need be stated:\n" + written);
     }
 
@@ -84,7 +84,7 @@ class DeclarationOnlyDetectionTest {
         String written = write(
             df.getOWLDeclarationAxiom(cls("Cited")),
             df.getOWLSubClassOfAxiom(cls("A"), cls("B"), annotations));
-        assertFalse(written.contains("Cited ⊑ ⊤"),
+        assertFalse(written.contains("Cited : owl:Class"),
             () -> "the axiom annotation mentions it:\n" + written);
     }
 
@@ -94,7 +94,7 @@ class DeclarationOnlyDetectionTest {
         String written = write(
             df.getOWLDeclarationAxiom(cls("Solo")),
             df.getOWLSubClassOfAxiom(cls("A"), cls("B")));
-        assertTrue(written.contains("Solo ⊑ ⊤"),
+        assertTrue(written.contains("Solo : owl:Class"),
             () -> "nothing classifies Solo, so the kind has to be written:\n" + written);
     }
 
@@ -106,7 +106,7 @@ class DeclarationOnlyDetectionTest {
             df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(),
                 cls("Labelled").getIRI(), df.getOWLLiteral("Labelled")),
             df.getOWLSubClassOfAxiom(cls("A"), cls("B")));
-        assertTrue(written.contains("Labelled ⊑ ⊤"),
+        assertTrue(written.contains("Labelled : owl:Class"),
             () -> "a label says nothing about kind:\n" + written);
     }
 }

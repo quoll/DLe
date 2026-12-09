@@ -138,7 +138,6 @@ public class DLEOntologyParser extends AbstractOWLParser {
                 scanner.getObjectPropertyNames(),
                 scanner.getDataPropertyNames(),
                 scanner.getPredicateNames(),
-                scanner.getExplicitRoleNames(),
                 scanner.getAnnotationPropertyNames(),
                 scanner.getPunnedNames(),
                 scanner.getDatatypeNames(),

@@ -553,7 +553,10 @@ class PunnedNameTest {
 
         String written = writeOf(o);
         assertEquals(1, countOccurrences(statementsOnly(written), "lowerCase ⊑ ⊤"),
-            () -> "the kind statement and the axiom must not both be written:\n" + written);
+            () -> "the authored axiom is written, as the axiom it is:\n" + written);
+        assertEquals(0, countOccurrences(statementsOnly(written), "lowerCase : owl:Class"),
+            () -> "and the declaration is not written beside it, because the subsumption"
+                + " already says the name is a class:\n" + written);
         OWLOntology back = parse(written);
         assertTrue(back.containsAxiom(authored),
             () -> "the ⊤ subsumption must survive: " + back.getLogicalAxioms());
@@ -577,8 +580,8 @@ class PunnedNameTest {
             df.getOWLClass(IRI.create(NS + "other"))));
 
         String body = statementsOnly(writeOf(o));
-        assertEquals(1, countOccurrences(body, "lowerCase ⊑ ⊤"), () -> body);
-        assertEquals(1, countOccurrences(body, "other ⊑ ⊤"), () -> body);
+        assertEquals(1, countOccurrences(body, "lowerCase : owl:Class"), () -> body);
+        assertEquals(1, countOccurrences(body, "other : owl:Class"), () -> body);
     }
 
     /** Writes an ontology as DLe with the test namespace as the default prefix. */
@@ -674,15 +677,63 @@ class PunnedNameTest {
 
     // ── The statements are consumed, not turned into axioms ─────────────────
 
+    /**
+     * Checked on what the writer produces, not on hand-written text.
+     *
+     * <p>It used to be checked on {@code n:7 ⊑ ⊤} in the fixture, on the rule that a
+     * {@code ⊤} subsumption on a punned name is a declaration rather than an axiom. That
+     * rule is gone: the line is the one an author writes for an ordinary class, and the
+     * only thing separating the two readings was whether a kind marker stood elsewhere —
+     * a marker this writer adds, so the same line meant one thing before a round trip and
+     * another after it (#90). The class half of a pun is written {@code X : owl:Class}
+     * now, and the property that matters is unchanged: whatever the writer invents to
+     * record a kind must come back as a declaration and nothing more.
+     */
     @Test
     void theKindStatementsAddNoAxioms() throws Exception {
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLOntology o = manager.createOntology();
+        OWLDataFactory df = manager.getOWLDataFactory();
+        IRI pun = IRI.create(N + "7");
+        manager.addAxiom(o, df.getOWLDeclarationAxiom(df.getOWLClass(pun)));
+        manager.addAxiom(o, df.getOWLDeclarationAxiom(df.getOWLObjectProperty(pun)));
+
+        String written = writeOf(o);
+        // Prefix-agnostic: the fixture builds the ontology through the API, which declares
+        // no `n:`, so the writer binds one of its own.
+        assertTrue(written.contains(":7 : owl:Class"), () -> written);
+        OWLOntology back = parse(written);
+
+        assertFalse(back.containsAxiom(df.getOWLSubClassOfAxiom(
+                df.getOWLClass(pun), df.getOWLThing())),
+            () -> "a declaration the writer invented must not come back as a subsumption: "
+                + back.getLogicalAxioms());
+        assertFalse(back.getLogicalAxioms().toString().contains("topObjectProperty"),
+            () -> "owl:topObjectProperty must not appear in an axiom: "
+                + back.getLogicalAxioms());
+        assertEquals(o.getLogicalAxioms(), back.getLogicalAxioms(),
+            "and the pun carries no logical axioms either way");
+    }
+
+    /**
+     * The other half of the same coin, and the fault that prompted the change: an author's
+     * {@code X ⊑ ⊤} on a name that is also a property is a subsumption, and survives being
+     * written and read back. It used to be swallowed as the pun's class marker, so
+     * {@code SubClassOf(X, owl:Thing)} was present before a round trip and gone after.
+     */
+    @Test
+    void anAuthoredTopSubsumptionOnAPunSurvivesARoundTrip() throws Exception {
         OWLDataFactory df = OWLManager.getOWLDataFactory();
         OWLOntology o = parse(PUN);
-        assertFalse(o.containsAxiom(df.getOWLSubClassOfAxiom(
-                df.getOWLClass(IRI.create(N + "7")), df.getOWLThing())),
-            "X ⊑ ⊤ for a punned name is a declaration, not a subsumption to owl:Thing");
-        assertFalse(o.getLogicalAxioms().toString().contains("topObjectProperty"),
-            "owl:topObjectProperty must not appear in an axiom: " + o.getLogicalAxioms());
+        OWLAxiom authored = df.getOWLSubClassOfAxiom(
+            df.getOWLClass(IRI.create(N + "7")), df.getOWLThing());
+        assertTrue(o.containsAxiom(authored),
+            () -> "the author wrote n:7 ⊑ ⊤: " + o.getLogicalAxioms());
+
+        OWLOntology back = parse(writeOf(o));
+        assertTrue(back.containsAxiom(authored),
+            () -> "and it must still be there: " + back.getLogicalAxioms());
+        assertEquals(o.getLogicalAxioms(), back.getLogicalAxioms());
     }
 
     // ── What must not change ────────────────────────────────────────────────
@@ -799,7 +850,7 @@ class PunnedNameTest {
             df.getOWLObjectComplementOf(df.getOWLClass(child))));
 
         String first = write(o);
-        assertTrue(statementsOnly(first).contains("child ⊑ ⊤"),
+        assertTrue(statementsOnly(first).contains("child : owl:Class"),
             () -> "the writer must invent the statement, or this proves nothing:\n" + first);
         assertTrue(statementsOnly(first).contains("child ⊑ ¬child"),
             () -> "and the block needs a second line, or there is no order to get wrong:\n"

@@ -229,8 +229,8 @@ class KindStatementFidelityTest {
             df.getOWLClass(IRI.create(ns + "cat")), df.getOWLClass(IRI.create(ns + "animal"))));
 
         String written = write(o, "http://example.org/d#", "ex:", ns);
-        assertTrue(statementsOnly(written).contains("ex:cat ⊑ ⊤")
-                && statementsOnly(written).contains("ex:animal ⊑ ⊤"),
+        assertTrue(statementsOnly(written).contains("ex:cat : owl:Class")
+                && statementsOnly(written).contains("ex:animal : owl:Class"),
             () -> "both names must say they are classes:\n" + written);
 
         OWLOntology back = parse(written);

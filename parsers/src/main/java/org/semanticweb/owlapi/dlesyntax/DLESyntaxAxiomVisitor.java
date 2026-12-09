@@ -71,7 +71,6 @@ class DLESyntaxAxiomVisitor extends DLESyntaxBaseVisitor<OWLObject> {
             || EntityTypeScanner.isDatatypeIri(asText);
     }
     /** Names stated to be roles by {@code X ⊑ owl:topObjectProperty}; see visitSubClassAxiom. */
-    private final Set<String> explicitRoleNames;
     /**
      * Names the document uses as annotation properties.
      *
@@ -143,7 +142,6 @@ class DLESyntaxAxiomVisitor extends DLESyntaxBaseVisitor<OWLObject> {
                           Set<String> objectPropertyNames,
                           Set<String> dataPropertyNames,
                           Set<String> predicateNames,
-                          Set<String> explicitRoleNames,
                           Set<String> annotationPropertyNames,
                           Set<String> punnedNames,
                           Set<String> datatypeNames,
@@ -153,7 +151,6 @@ class DLESyntaxAxiomVisitor extends DLESyntaxBaseVisitor<OWLObject> {
         this.dataPropertyNames   = dataPropertyNames;
         this.predicateNames      = predicateNames;
         this.datatypeNames       = datatypeNames;
-        this.explicitRoleNames   = explicitRoleNames;
         this.annotationPropertyNames = annotationPropertyNames;
         this.punnedNames         = punnedNames;
         this.tokenStream         = tokenStream;
@@ -2859,13 +2856,15 @@ class DLESyntaxAxiomVisitor extends DLESyntaxBaseVisitor<OWLObject> {
             }
         }
 
-        if (Parens.atomOf(ctx.classExpr(1)) instanceof DLESyntaxParser.TopAtomContext
-                && explicitRoleNames.contains(lhs)) {
-            IRI iri = expandNameText(lhs);
-            if (iri == null) return false;
-            axioms.add(df.getOWLDeclarationAxiom(df.getOWLClass(iri)));
-            return true;
-        }
+        // `X ⊑ ⊤` is never consumed. It used to be, for a punned name, so that the class
+        // half of a pun arrived as a declaration — but the line is the one an author
+        // writes for an ordinary class, and the only thing separating the two readings was
+        // whether a kind marker stood elsewhere in the document. The writer adds that
+        // marker, so the same line meant a subsumption before a round trip and a
+        // declaration after it, and `SubClassOf(X, owl:Thing)` was lost (#90).
+        //
+        // The class half of a pun is written `X : owl:Class` now, which says only what it
+        // means. `X ⊑ ⊤` is left to mean what it has always meant everywhere else.
         return false;
     }
 
