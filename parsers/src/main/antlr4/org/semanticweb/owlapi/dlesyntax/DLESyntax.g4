@@ -113,12 +113,22 @@ axiom
     //
     // A data property has no inverse in OWL, so the semantic layer refuses one where the
     // characteristic has both forms.
-    | TRANS '(' propertyExpr ')'                    # TransitiveRoleAxiom
-    | FUNC  '(' propertyExpr ')'                    # FunctionalRoleAxiom
-    | REF   '(' propertyExpr ')'                    # ReflexiveRoleAxiom
-    | IRREF '(' propertyExpr ')'                    # IrreflexiveRoleAxiom
-    | SYM   '(' propertyExpr ')'                    # SymmetricRoleAxiom
-    | ASYM  '(' propertyExpr ')'                    # AsymmetricRoleAxiom
+    //
+    // The parentheses are not spelled here because `propertyExpr` already admits
+    // them — `(p)` is a ParenPropertyExpr, which `Parens` collapses. So one
+    // alternative accepts `Trans(p)`, `Trans p` and `Trans (p)` alike, and the
+    // writer still emits exactly one of them. Manchester syntax says
+    // `Characteristics: Transitive`, and a parenthesis around a single argument
+    // carries nothing (#44).
+    //
+    // `Disj` keeps its parentheses: it takes two or more operands, so they
+    // delimit a list rather than decorate one name.
+    | TRANS propertyExpr                            # TransitiveRoleAxiom
+    | FUNC  propertyExpr                            # FunctionalRoleAxiom
+    | REF   propertyExpr                            # ReflexiveRoleAxiom
+    | IRREF propertyExpr                            # IrreflexiveRoleAxiom
+    | SYM   propertyExpr                            # SymmetricRoleAxiom
+    | ASYM  propertyExpr                            # AsymmetricRoleAxiom
     | DISJ  '(' propertyExpr (',' propertyExpr)+ ')' # DisjointRoleAxiom
     | name DOMAIN name                              # AnnPropDomainAxiom
     | name RANGE  name                              # AnnPropRangeAxiom
