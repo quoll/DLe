@@ -263,8 +263,11 @@ class DLESyntaxAxiomVisitor extends DLESyntaxBaseVisitor<OWLObject> {
                     + versionIRI + ">",
                 ctx.start.getLine(), ctx.start.getCharPositionInLine());
         }
-        versionIRI = requireAbsolute(identityIri(ctx.iriRef(), ctx.STRING(), "@version", ctx),
-            "@version", ctx);
+        // Not checked for absoluteness here. A relative version is resolved against the
+        // ontology IRI, and the prelude may declare them in either order — so the check
+        // cannot run until both are known. DLEOntologyParser does it, where @version's
+        // other dependency on @ontology is already enforced.
+        versionIRI = identityIri(ctx.iriRef(), ctx.STRING(), "@version", ctx);
         versionLine = ctx.start.getLine();
         versionColumn = ctx.start.getCharPositionInLine();
         return null;
