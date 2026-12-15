@@ -195,6 +195,7 @@ public class DLEOntologyParser extends AbstractOWLParser {
                         + " ontology, so a document declaring a version must name itself",
                     visitor.getVersionLine(), visitor.getVersionColumn());
             }
+            verIRI = resolveVersionAgainst(ontIRI, verIRI);
             if (ontIRI != null) {
                 ontology.getOWLOntologyManager().applyChange(new SetOntologyID(ontology,
                     new OWLOntologyID(java.util.Optional.of(ontIRI),
@@ -396,6 +397,49 @@ public class DLEOntologyParser extends AbstractOWLParser {
      * purpose loses it. They are tautologies, so nothing is entailed that was not entailed
      * before, and OWL re-derives them. See #32 — specified rather than fixed.
      */
+    /**
+     * Resolves a relative {@code @version} against the ontology IRI.
+     *
+     * <p>A version IRI is usually the ontology's own IRI with a version on the end, so
+     * writing it out in full repeats the document's identity on the line below where it
+     * was just declared. {@code @version <3.0>} and {@code @version "3.0"} say the same
+     * thing more briefly.
+     *
+     * <p>Not RFC 3986 resolution, deliberately. Resolving {@code 3.0} against
+     * {@code http://example.com/my} the ordinary way replaces the last path segment and
+     * yields {@code http://example.com/3.0} — a sibling of the ontology rather than a
+     * version of it, which is never what the shorthand means. So the reference is
+     * appended, with a {@code #} inserted when the ontology IRI ends in neither
+     * {@code /} nor {@code #}. An author who wants anything else writes the IRI in full,
+     * which is still read exactly as given.
+     *
+     * <p>Absolute versions pass through untouched, and a relative one with no
+     * {@code @ontology} to resolve against never reaches here — the check above rejects
+     * that pair first, and its message is the one that explains the problem.
+     */
+    private static IRI resolveVersionAgainst(@Nullable IRI ontologyIRI,
+                                             @Nullable IRI versionIRI) {
+        // The ontology half of this guard cannot fire today: the check above rejects a
+        // version with no ontology before resolution is reached, so no test pins it. It
+        // stays because the parameter is @Nullable and the body should not depend on the
+        // order of two checks in the caller to avoid dereferencing null.
+        if (versionIRI == null || ontologyIRI == null) return versionIRI;
+        if (versionIRI.toURI().isAbsolute()) return versionIRI;
+
+        String base = ontologyIRI.toString();
+        String ref = versionIRI.toString();
+        // A reference that carries its own separator keeps it, and the base keeps its
+        // path: only a doubled separator is collapsed, never one of them removed.
+        if (ref.startsWith("#") || ref.startsWith("/")) {
+            if (base.endsWith(ref.substring(0, 1))) {
+                return IRI.create(base + ref.substring(1));
+            }
+            return IRI.create(base + ref);
+        }
+        String separator = base.endsWith("/") || base.endsWith("#") ? "" : "#";
+        return IRI.create(base + separator + ref);
+    }
+
     private static void removeImplicitKindAxioms(OWLOntology ontology) {
         OWLOntologyManager manager = ontology.getOWLOntologyManager();
         OWLDataFactory df = manager.getOWLDataFactory();
