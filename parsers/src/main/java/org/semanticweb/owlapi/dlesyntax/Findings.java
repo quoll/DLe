@@ -182,7 +182,22 @@ final class Findings {
 
     /** Whether a name has evidence — not merely a guess — for a kind. */
     boolean hasEvidenceFor(String name, Kind kind) {
-        return of(name).stream().anyMatch(f -> f.kind == kind && f.certainty.isEvidence());
+        return hasEvidenceFor(name, kind, f -> false);
+    }
+
+    /**
+     * The same, ignoring findings the caller knows are not evidence of anything.
+     *
+     * <p>Third of the three — {@link #firmestOf(String, Kind, Predicate)} and
+     * {@link #propertyKindConflict(String, Predicate)} are the others. All three read the
+     * same findings, so all three have to discount a restriction filler that turned out to
+     * be a predicate reference, or a document passes one and is refused by another.
+     *
+     * @param exclude findings to leave out
+     */
+    boolean hasEvidenceFor(String name, Kind kind, Predicate<Finding> exclude) {
+        return of(name).stream()
+            .anyMatch(f -> f.kind == kind && f.certainty.isEvidence() && !exclude.test(f));
     }
 
     /**

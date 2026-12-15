@@ -869,6 +869,20 @@ class EntityTypeScanner extends DLESyntaxBaseVisitor<Void> {
      *
      * @return true when this changed anything, for the fixpoint loop
      */
+    /**
+     * Object evidence that something other than a predicate filler produced.
+     *
+     * <p>`∃p.somePredicate` records object evidence against p because the filler parses as
+     * a class, and a predicate says nothing about the kind of the role in front of it.
+     * reportKindConflicts and the kind-group loop both discount it; propagation did not,
+     * so a kind that should have travelled down a sub-property edge was blocked by the one
+     * finding that is not evidence of anything (#88).
+     */
+    private boolean hasRealObjectEvidence(String name) {
+        return findings.hasEvidenceFor(name, Findings.Kind.OBJECT_PROPERTY,
+            f -> fromPredicateFiller(name, f));
+    }
+
     private boolean propagateKind(String from, String to, Findings.Kind kind) {
         boolean changed = kind == Findings.Kind.DATA_PROPERTY
             ? dataPropertyNames.add(to) | objectPropertyNames.remove(to)
@@ -1627,13 +1641,13 @@ class EntityTypeScanner extends DLESyntaxBaseVisitor<Void> {
                     if (findings.hasEvidenceFor(sub, Findings.Kind.DATA_PROPERTY)
                             && !mustBeClass.contains(sup)
                             && !explicitRole.contains(sup)
-                            && !findings.hasEvidenceFor(sup, Findings.Kind.OBJECT_PROPERTY)) {
+                            && !hasRealObjectEvidence(sup)) {
                         changed |= propagateKind(sub, sup, Findings.Kind.DATA_PROPERTY);
                     }
                     if (findings.hasEvidenceFor(sup, Findings.Kind.DATA_PROPERTY)
                             && !mustBeClass.contains(sub)
                             && !explicitRole.contains(sub)
-                            && !findings.hasEvidenceFor(sub, Findings.Kind.OBJECT_PROPERTY)
+                            && !hasRealObjectEvidence(sub)
                             && !(mustBeClass.contains(sup) && looksLikeAClass(sub))) {
                         changed |= propagateKind(sup, sub, Findings.Kind.DATA_PROPERTY);
                     }
