@@ -1473,7 +1473,21 @@ class EntityTypeScanner extends DLESyntaxBaseVisitor<Void> {
         // Nothing recorded at all is left alone: the membership came from somewhere that
         // does not report why, and removing it on no stated grounds is how a real
         // classification gets lost.
-        if (role == null || role.certainty.compareTo(cls.certainty) >= 0) return;
+        // Only a guess is withdrawn, which is what the paragraph above already claims this
+        // method does. A guess is DEFAULTED or GUESSED; from PROPAGATED up is evidence.
+        //
+        // This was a comparison of certainties, and that is not the same test. A role a
+        // *position* had proved — a range, an inverse, a chain — records POSITIONAL, while
+        // `X ⊑ ⊤` records CLASS at STATED, so the class outranked it and the role was
+        // withdrawn. Both are true of a punned name. Retracting one is what destroyed the
+        // pun: the super then resolved to a class, and `p ⊑ q` beneath it coerced p to a
+        // class as well, inventing a class identity for a name the document had only ever
+        // used as a property (#75).
+        //
+        // The comparison is not kept alongside this. `cls` is already required to be
+        // evidence, so a role that is not cannot outrank it, and the test would never
+        // decide anything.
+        if (role == null || role.certainty.isEvidence()) return;
         roleNames.remove(name);
     }
 
