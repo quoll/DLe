@@ -1,4 +1,65 @@
 #!/bin/sh
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-VERSION="$(cat "$SCRIPT_DIR/VERSION")"
-exec java -jar "$HOME/.m2/repository/io/github/quoll/owlapi/owltx/$VERSION/owltx-$VERSION.jar" "$@"
+# Launcher for owltx. Finds the jar next to itself, so that downloading this
+# script and owltx-X.Y.Z.jar from a GitHub release into one directory is a
+# complete installation — no Maven, no clone, no build (#59).
+#
+# It used to resolve out of ~/.m2/repository, which only worked for someone who
+# had already built the project.
+set -eu
+
+# This script's own directory, with symlinks followed: an installer — Homebrew,
+# or a hand-made link in ~/bin — points a link at the real file, and `dirname $0`
+# would give the link's directory, where no jar lives.
+target=$0
+while [ -L "$target" ]; do
+    link=$(readlink "$target")
+    case $link in
+        /*) target=$link ;;
+        *)  target=$(dirname "$target")/$link ;;
+    esac
+done
+dir=$(cd "$(dirname "$target")" && pwd)
+
+# VERSION sits beside the script in a checkout and pins the jar exactly. It is
+# not part of a release download, so its absence is ordinary rather than an
+# error, and the search below falls back to whatever jar is present.
+jar=
+if [ -r "$dir/VERSION" ]; then
+    version=$(cat "$dir/VERSION")
+    for candidate in "$dir/owltx-$version.jar" "$dir/target/owltx-$version.jar" \
+                     "$HOME/.m2/repository/io/github/quoll/owlapi/owltx/$version/owltx-$version.jar"
+    do
+        # An explicit `if`, not `[ … ] && …`: under `set -e` a failing `&&` list
+        # is the kind of thing whose exit behaviour differs between shells, and
+        # this loop fails its first test on every ordinary build-tree run.
+        if [ -r "$candidate" ]; then
+            jar=$candidate
+            break
+        fi
+    done
+fi
+
+# No VERSION, or it names a jar that is not here. Take the highest version
+# present beside the script or in a build tree — `sort -V` so that 0.6.10 beats
+# 0.6.9, which a lexical sort gets backwards.
+if [ -z "$jar" ]; then
+    # `owltx-*.jar` also matches the sources and javadoc jars a build leaves
+    # beside the real one, and neither is runnable. (`original-owltx-*.jar`, what
+    # the shade plugin renames the unshaded jar to, does not match the glob at
+    # all — it is excluded by its prefix, not by a filter.)
+    jar=$(ls "$dir"/owltx-*.jar "$dir"/target/owltx-*.jar 2>/dev/null \
+          | grep -vE -- '-(sources|javadoc)\.jar$' | sort -V | tail -1)
+fi
+
+if [ -z "$jar" ] || [ ! -r "$jar" ]; then
+    echo "owltx: no owltx jar found beside $dir" >&2
+    echo "owltx: put owltx-<version>.jar in that directory, or run 'mvn package' here" >&2
+    exit 1
+fi
+
+command -v java >/dev/null 2>&1 || {
+    echo "owltx: no java on PATH. owltx needs a Java 11 or newer runtime." >&2
+    exit 1
+}
+
+exec java -jar "$jar" "$@"

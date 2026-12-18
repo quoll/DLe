@@ -98,8 +98,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The launcher ships with the jar. It finds the jar beside itself, so
+          # the two of them downloaded into one directory are a complete
+          # installation — which is the whole point of attaching it (#59).
           gh release create "${{ steps.v.outputs.tag }}" \
             --title "DLe ${{ steps.v.outputs.num }}" \
             --generate-notes \
             "${{ steps.art.outputs.cli }}" \
-            "${{ steps.art.outputs.lib }}"
+            "${{ steps.art.outputs.lib }}" \
+            owltx/owltx

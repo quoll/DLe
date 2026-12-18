@@ -32,11 +32,29 @@ This can be added to the ontology manager and used like any other syntax of OWL.
         </dependency>
 ```
 
-Alternatively, if you have DLe installed (via Maven), then you can run it with the `owltx` utility.
+### The `owltx` command line tool
+
+`owltx` converts between DLe and every format OWLAPI reads. It needs a Java 11
+or newer runtime and nothing else — no Maven, no clone.
+
+Download `owltx` and `owltx-<version>.jar` from the
+[latest release](https://github.com/quoll/DLe/releases/latest) into the same
+directory, and run it:
+
 ```bash
-$ mvn install
-$ cd owltx
+$ chmod +x owltx
 $ ./owltx /path/to/input/file.ofn /path/to/output/file.dle
+```
+
+The launcher finds the jar beside itself, so the two files together are the
+whole installation. Put them anywhere and symlink `owltx` onto your `PATH` if
+you want it there — the link is followed back to the real directory.
+
+From a clone it works the same way, against the build:
+
+```bash
+$ mvn package
+$ ./owltx/owltx /path/to/input/file.ofn /path/to/output/file.dle
 ```
 
 ## What this is for
